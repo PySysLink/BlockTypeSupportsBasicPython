@@ -105,6 +105,7 @@ public:
 
         if (!pyModule)
         {
+            PyErr_Print(); 
             PyGILState_Release(gstate);
             throw std::runtime_error("SimulationBlockPython: Could not import module: " + moduleName);
         }
