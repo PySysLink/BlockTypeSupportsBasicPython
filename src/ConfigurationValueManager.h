@@ -50,15 +50,6 @@ inline PyObject* ConfigurationValueToPyObject(const ConfigurationValue& val)
                 PyList_SET_ITEM(list, i, PyUnicode_FromString(v[i].c_str()));
             return list;
         }
-        else if constexpr (std::is_same_v<T, ConfigurationValuePrimitive>) {
-            return ConfigurationValueToPyObject(v); // recurse
-        }
-        else if constexpr (std::is_same_v<T, std::vector<ConfigurationValuePrimitive>>) {
-            PyObject* list = PyList_New(v.size());
-            for (size_t i = 0; i < v.size(); ++i)
-                PyList_SET_ITEM(list, i, ConfigurationValueToPyObject(v[i]));
-            return list;
-        }
         else {
             PyErr_SetString(PyExc_TypeError, "Unsupported configuration value type");
             return nullptr;
