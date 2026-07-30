@@ -17,6 +17,13 @@ find_package(fmt REQUIRED)
 add_dependencies(BlockTypeSupportsBasicPythonSupport spdlog::spdlog)
 target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE spdlog::spdlog)
 
+find_package(Eigen3 REQUIRED NO_MODULE)
+
+target_link_libraries(
+    BlockTypeSupportsBasicPythonSupport
+    PRIVATE Eigen3::Eigen
+)
+
 
 set(YAML_CPP_STATIC_LIBS TRUE)
 find_package(yaml-cpp REQUIRED)
