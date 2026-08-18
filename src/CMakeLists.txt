@@ -1,7 +1,8 @@
 # Define the shared library
 add_library(BlockTypeSupportsBasicPythonSupport SHARED RegisterBlockFactories.cpp
             RegisterBlockFactories.cpp
-            LoggerInstance.cpp)
+            LoggerInstance.cpp
+            )
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
 
@@ -12,24 +13,20 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 
 find_package(spdlog REQUIRED)
+find_package(yaml-cpp REQUIRED)
+
+add_library(yaml-cpp-static STATIC IMPORTED)
+
+set_target_properties(yaml-cpp-static PROPERTIES
+    IMPORTED_LOCATION "/usr/lib64/libyaml-cpp.a"
+    INTERFACE_INCLUDE_DIRECTORIES "/usr/include"
+)
+
 find_package(fmt REQUIRED)
 
-add_dependencies(BlockTypeSupportsBasicPythonSupport spdlog::spdlog)
-target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE spdlog::spdlog)
 
 find_package(Eigen3 REQUIRED NO_MODULE)
 
-target_link_libraries(
-    BlockTypeSupportsBasicPythonSupport
-    PRIVATE Eigen3::Eigen
-)
-
-
-set(YAML_CPP_STATIC_LIBS TRUE)
-find_package(yaml-cpp REQUIRED)
-
-target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE PySysLinkBase::PySysLinkBase)
-target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE yaml-cpp)
 
 # Include directories for header files
 target_include_directories(BlockTypeSupportsBasicPythonSupport PUBLIC ${PySysLinkBase_INCLUDE_DIRS})
@@ -39,9 +36,15 @@ target_include_directories(
     ${Python3_INCLUDE_DIRS}
 )
 
-target_link_libraries(
-    BlockTypeSupportsBasicPythonSupport PRIVATE
-    ${Python3_LIBRARIES}
+
+target_link_libraries(BlockTypeSupportsBasicPythonSupport
+    PRIVATE
+        PySysLinkBase::PySysLinkBase
+        yaml-cpp-static
+        spdlog::spdlog_header_only
+        fmt::fmt
+        Eigen3::Eigen
+        ${Python3_LIBRARIES}
 )
 
 set_target_properties(BlockTypeSupportsBasicPythonSupport PROPERTIES 
@@ -56,4 +59,9 @@ target_include_directories(BlockTypeSupportsBasicPythonSupport
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>  # Include path for the build tree
         $<INSTALL_INTERFACE:include>                   # Include path for the installed tree
+)
+
+target_link_options(BlockTypeSupportsBasicPythonSupport PRIVATE
+    -static-libstdc++
+    -static-libgcc
 )
