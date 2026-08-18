@@ -28,6 +28,22 @@ find_package(fmt REQUIRED)
 find_package(Eigen3 REQUIRED NO_MODULE)
 
 
+# -------------------------------------------------------------------
+# Filesystem
+# -------------------------------------------------------------------
+
+# only if GCC version is 8 or lower, we need to link with stdc++fs for filesystem support
+
+IF (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    EXECUTE_PROCESS(
+        COMMAND ${CMAKE_CXX_COMPILER} -dumpversion
+        OUTPUT_VARIABLE GCC_VERSION
+    )
+    if (GCC_VERSION VERSION_LESS 9)
+        target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE stdc++fs)
+    endif()
+endif()
+
 # Include directories for header files
 target_include_directories(BlockTypeSupportsBasicPythonSupport PUBLIC ${PySysLinkBase_INCLUDE_DIRS})
 
