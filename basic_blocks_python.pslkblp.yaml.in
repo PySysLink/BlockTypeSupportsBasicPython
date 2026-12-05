@@ -19,9 +19,11 @@ blockLibraries:
           - name: InputPortNumber
             defaultValue: 1
             type: int
+            min: 0
           - name: OutputPortNumber
             defaultValue: 1
             type: int
+            min: 0
           - name: Parameters
             type: string[]
             defaultValue:
