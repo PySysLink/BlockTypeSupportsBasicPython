@@ -1,4 +1,4 @@
-"""Blocks used by python_block_test.cpp."""
+"""Blocks used by Python_test.cpp."""
 import sys
 
 import helper  # next to this file
