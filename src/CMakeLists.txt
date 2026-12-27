@@ -1,11 +1,26 @@
 # Define the shared library
-add_library(BlockTypeSupportsBasicPythonSupport SHARED RegisterBlockFactories.cpp
+# Loaded by the simulator. It must not depend on Python: it loads the libpython of
+# the selected version, and then the core library below.
+add_library(BlockTypeSupportsBasicPythonSupport SHARED
             RegisterBlockFactories.cpp
+            BlockFactoryPython.cpp
             LoggerInstance.cpp
+            Paths.cpp
+            PythonEnvironment.cpp
+            PythonRuntime.cpp
+            SimulationBlockPython.cpp
             )
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+# Calls the interpreter through the stable ABI of Python 3.11, so this single binary
+# works with any later version. It is deliberately not linked to libpython.
+# Its name must not start with "libBlockTypeSupports", or the simulator would load it.
+add_library(PySysLinkPythonCore SHARED
+            python_core/PythonCore.cpp
+            python_core/SignalConversions.cpp
+            )
 
+# Only the headers are needed, from any version from 3.11 on.
+find_package(Python3 3.11 REQUIRED COMPONENTS Development.Module)
 
 include(FetchContent)
 
@@ -28,30 +43,36 @@ find_package(fmt REQUIRED)
 find_package(Eigen3 REQUIRED NO_MODULE)
 
 
-# -------------------------------------------------------------------
-# Filesystem
-# -------------------------------------------------------------------
-
-# only if GCC version is 8 or lower, we need to link with stdc++fs for filesystem support
-
-IF (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    EXECUTE_PROCESS(
-        COMMAND ${CMAKE_CXX_COMPILER} -dumpversion
-        OUTPUT_VARIABLE GCC_VERSION
-    )
-    if (GCC_VERSION VERSION_LESS 9)
-        target_link_libraries(BlockTypeSupportsBasicPythonSupport PRIVATE stdc++fs)
-    endif()
-endif()
-
 # Include directories for header files
 target_include_directories(BlockTypeSupportsBasicPythonSupport PUBLIC ${PySysLinkBase_INCLUDE_DIRS})
 
-target_include_directories(
-    BlockTypeSupportsBasicPythonSupport PRIVATE
+set(PYTHON_CORE_NAME "PySysLinkPythonCore-${PROJECT_VERSION}")
+
+target_compile_definitions(BlockTypeSupportsBasicPythonSupport PRIVATE
+    PYSYSLINK_PYTHON_CORE_FILENAME="${CMAKE_SHARED_LIBRARY_PREFIX}${PYTHON_CORE_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}"
+)
+
+target_compile_definitions(PySysLinkPythonCore PRIVATE Py_LIMITED_API=0x030B0000)
+
+target_include_directories(PySysLinkPythonCore PRIVATE
+    ${PySysLinkBase_INCLUDE_DIRS}
     ${Python3_INCLUDE_DIRS}
 )
 
+target_link_libraries(PySysLinkPythonCore PRIVATE Eigen3::Eigen)
+
+set_target_properties(PySysLinkPythonCore PROPERTIES
+    OUTPUT_NAME "${PYTHON_CORE_NAME}"
+    CXX_VISIBILITY_PRESET hidden
+)
+
+target_link_options(PySysLinkPythonCore PRIVATE
+    -static-libstdc++
+    -static-libgcc
+)
+
+# The plugin looks for the core library in its own folder.
+add_dependencies(BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore)
 
 target_link_libraries(BlockTypeSupportsBasicPythonSupport
     PRIVATE
@@ -60,7 +81,7 @@ target_link_libraries(BlockTypeSupportsBasicPythonSupport
         spdlog::spdlog_header_only
         fmt::fmt
         Eigen3::Eigen
-        ${Python3_LIBRARIES}
+        ${CMAKE_DL_LIBS}
 )
 
 set_target_properties(BlockTypeSupportsBasicPythonSupport PROPERTIES 

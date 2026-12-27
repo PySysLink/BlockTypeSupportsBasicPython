@@ -1,0 +1,143 @@
+#ifndef SRC_BASIC_PYTHON_CORE_PYTHON_SUPPORT_CODE_H
+#define SRC_BASIC_PYTHON_CORE_PYTHON_SUPPORT_CODE_H
+
+namespace BlockTypeSupports::BasicPythonSupport
+{
+    inline constexpr const char* PythonSupportFileName = "<pysyslink python support>";
+
+    // Runs once in its own module when the interpreter starts.
+    inline constexpr const char* PythonSupportCode = R"PYTHON(
+import importlib.util
+import inspect
+import itertools
+import json
+import os
+import sys
+import traceback
+
+_FILE_NAME = "<pysyslink python support>"
+_module_ids = itertools.count(1)
+
+
+class BlockError(Exception):
+    """Error of the block configuration or outputs: reported without traceback."""
+
+
+def configure_output():
+    # stdout is a pipe when the toolkit runs the simulator. Without this, text
+    # printed by the blocks would stay in the buffer and be lost at exit.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(line_buffering=True)
+
+
+def use_environment(path, site_packages, include_system_packages):
+    import site
+    if not include_system_packages:
+        sys.path[:] = [
+            entry for entry in sys.path
+            if os.path.basename(entry) not in ("site-packages", "dist-packages")
+        ]
+    site.addsitedir(site_packages)
+    sys.prefix = sys.exec_prefix = path
+
+
+def add_module_path(path):
+    if path not in sys.path:
+        sys.path.append(path)
+
+
+def format_error(error_type, error, error_traceback):
+    if isinstance(error, BlockError):
+        return str(error)
+    report = traceback.TracebackException(error_type, error, error_traceback)
+    report.stack[:] = [frame for frame in report.stack if frame.filename != _FILE_NAME]
+    return "".join(report.format()).rstrip()
+
+
+def _decode_parameter(value):
+    if set(value) == {"__complex__"}:
+        return complex(*value["__complex__"])
+    return value
+
+
+def load_block(path, entry_point, parameters):
+    """Return the callable that computes the outputs of a block."""
+    if not os.path.isfile(path):
+        raise BlockError(f"Python file not found: {path}")
+    try:
+        parameters = json.loads(parameters, object_hook=_decode_parameter)
+    except ValueError as error:
+        raise BlockError(f"Parameters is not valid JSON: {error}") from None
+    if not isinstance(parameters, dict):
+        raise BlockError("Parameters must be a dictionary")
+
+    # Each block gets its own module, so blocks do not share state and files with
+    # the same name do not clash.
+    name = f"_pysyslink_block_{next(_module_ids)}"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None:
+        raise BlockError(f"Not a Python source file (.py): {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    add_module_path(os.path.dirname(path))
+    # Compiled here instead of by the import system, which could reuse an outdated
+    # .pyc if the file was rewritten within the same second.
+    with open(path, "rb") as file:
+        exec(compile(file.read(), path, "exec"), module.__dict__)
+
+    entry = getattr(module, entry_point, None)
+    if entry is None:
+        raise BlockError(f"'{entry_point}' is not defined in {path}")
+    if inspect.isclass(entry):
+        block = entry(parameters)
+        compute = getattr(block, "compute_outputs", None)
+        if not callable(compute):
+            raise BlockError(f"Class '{entry_point}' in {path} has no compute_outputs method")
+        return compute
+    if not callable(entry):
+        raise BlockError(f"'{entry_point}' in {path} is neither a function nor a class")
+    if parameters:
+        raise BlockError(
+            f"'{entry_point}' is a function, so it cannot receive Parameters. "
+            "Use a class whose __init__ takes them"
+        )
+    return entry
+
+
+def require_numpy():
+    try:
+        import numpy  # noqa: F401
+    except ModuleNotFoundError as error:
+        if error.name != "numpy":
+            raise
+        version = ".".join(map(str, sys.version_info[:2]))
+        raise BlockError(
+            f"Matrix ports need NumPy, which is not installed for Python {version} "
+            f"(prefix {sys.prefix})"
+        ) from None
+
+
+def make_matrix(data, dtype, rows, columns):
+    import numpy
+    if not data:
+        return numpy.zeros((rows, columns), dtype)
+    return numpy.frombuffer(data, dtype).reshape((rows, columns), order="F")
+
+
+def read_matrix(value, dtype):
+    """Return (column-major bytes, rows, columns)."""
+    import numpy
+    matrix = numpy.asarray(value)
+    if matrix.ndim != 2:
+        raise BlockError(f"expected a matrix with 2 dimensions, got {matrix.ndim}")
+    if not numpy.can_cast(matrix.dtype, dtype, "same_kind"):
+        raise BlockError(f"cannot convert a matrix of {matrix.dtype} to {numpy.dtype(dtype)}")
+    converted = matrix.astype(dtype)
+    if converted.dtype.kind == "i" and not numpy.array_equal(converted, matrix):
+        raise BlockError(f"matrix values do not fit in {converted.dtype}")
+    return converted.tobytes("F"), matrix.shape[0], matrix.shape[1]
+)PYTHON";
+}
+
+#endif // SRC_BASIC_PYTHON_CORE_PYTHON_SUPPORT_CODE_H

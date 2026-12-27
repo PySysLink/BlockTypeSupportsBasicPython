@@ -16,46 +16,57 @@ jobs:
       # Check out the repository
       - uses: actions/checkout@v3
 
-      # Install required packages. Adjust the list according to your project requirements.
+      # The plugin needs the current port types, which are newer than the last release
+      - name: Check out PySysLinkBase
+        uses: actions/checkout@v3
+        with:
+          repository: PySysLink/PySysLinkBase
+          path: PySysLinkBase
+
+      # Python versions to test, with their shared libraries (libpython3.X.so.1.0)
+      - name: Install Python versions
+        run: |
+          sudo add-apt-repository -y ppa:deadsnakes/ppa
+          sudo apt-get update
+          for version in 3.11 3.12 3.13 3.14; do
+            sudo apt-get install -y python$version python$version-venv libpython$version
+          done
+          sudo apt-get install -y python3.11-dev
+
       - name: Install dependencies
         run: |
-          sudo apt-get update
           sudo apt-get install -y \
-          gcc-9 g++-9 \
-          build-essential \
-          rpm \
-          dpkg \
-          cmake \
-          wget \
-          ninja-build \
-          python3-dev \
+            build-essential \
+            cmake \
+            ninja-build \
+            libboost-all-dev \
+            libhdf5-dev \
+            libfmt-dev \
+            libspdlog-dev \
+            libyaml-cpp-dev \
+            libeigen3-dev
 
-          # Optional: Set gcc-9/g++-9 as default
-          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 100
-          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-9 100
-          
-          gcc --version
-          g++ --version
-
-          wget https://github.com/PySysLink/PySysLinkBase/releases/download/v0.1.0/PySysLinkBase-0.1.0-Linux-x86_64.deb && \
-          sudo dpkg -i PySysLinkBase-0.1.0-Linux-x86_64.deb || true 
-
-
-
-      # Configure the project with tests enabled
-      - name: Configure CMake no tests
+      - name: Build and install PySysLinkBase
         run: |
-          mkdir build
-          cd build
-          cmake .. -DCMAKE_C_COMPILER=gcc-9 -DCMAKE_CXX_COMPILER=g++-9
+          cmake -S PySysLinkBase -B PySysLinkBase/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          sudo cmake --build PySysLinkBase/build --target install
 
-      # Build the project using make
+      - name: Create environments with NumPy for the matrix tests
+        run: |
+          for version in 3.11 3.12 3.13 3.14; do
+            python$version -m venv $HOME/numpy$version
+            $HOME/numpy$version/bin/pip install numpy
+          done
+
       - name: Build
         run: |
-          cd build
-          make
-          sudo make install
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DPYSYSLINK_TEST_NUMPY_ENVIRONMENTS=$HOME/numpy3.11;$HOME/numpy3.12;$HOME/numpy3.13;$HOME/numpy3.14"
+          cmake --build build
+          sudo cmake --install build
 
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
@@ -64,4 +75,5 @@ jobs:
           path: |
             build/basic_python_support.*.pslkbtsp.yaml
             build/src/libBlockTypeSupportsBasicPythonSupport*
+            build/src/libPySysLinkPythonCore*
     

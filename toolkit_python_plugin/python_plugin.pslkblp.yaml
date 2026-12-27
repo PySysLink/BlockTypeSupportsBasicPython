@@ -1,0 +1,122 @@
+pluginName: python_plugin
+pluginType: highLevelBlockLibrary
+blockType: high_level
+metadata:
+  pythonFilename: python_plugin.py
+blockLibraries:
+  - name: python_plugin
+    blockTypes:
+      - name: PythonBlockEmbedded
+        configurationValues:
+          - name: Code
+            defaultValue: |
+              def compute_outputs(sample_time, current_time, is_minor_step, u):
+                  return u
+            type: code
+            metadata:
+              language: python
+          - &EntryPoint
+            name: EntryPoint
+            defaultValue: compute_outputs
+            type: string
+            metadata:
+              description: Name of the function or class to run
+          - &InputPortTypes
+            name: InputPortTypes
+            defaultValue: [double]
+            type: enum[]
+            metadata:
+              description: Type of each input port
+              options:
+                - int
+                - double
+                - bool
+                - complex_double
+                - string
+                - matrix<int>
+                - matrix<double>
+                - matrix<bool>
+                - matrix<complex_double>
+          - &OutputPortTypes
+            name: OutputPortTypes
+            defaultValue: [double]
+            type: enum[]
+            metadata:
+              description: Type of each output port
+              options:
+                - int
+                - double
+                - bool
+                - complex_double
+                - string
+                - matrix<int>
+                - matrix<double>
+                - matrix<bool>
+                - matrix<complex_double>
+          - &SampleTime
+            name: SampleTime
+            defaultValue: -1
+            type: double
+            metadata:
+              description: Discrete sample time, or -1 to inherit it
+          - &Parameters
+            name: Parameters
+            defaultValue: "{}"
+            type: dict
+            metadata:
+              description: 'Dictionary given to the class, for example {"gain": K}. Can use model parameters'
+          - &PythonVersion
+            name: PythonVersion
+            defaultValue: default
+            type: enum
+            metadata:
+              description: All Python blocks of a simulation must use the same version
+              options:
+                - default
+                - "3.11"
+                - "3.12"
+                - "3.13"
+                - "3.14"
+          - &PythonEnvironment
+            name: PythonEnvironment
+            defaultValue: ""
+            type: directory
+            metadata:
+              description: Virtual environment folder (optional)
+        inputPortNumber: length(InputPortTypes)
+        outputPortNumber: length(OutputPortTypes)
+        inputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: InputPortTypes
+        outputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: OutputPortTypes
+
+      - name: PythonFileBlock
+        configurationValues:
+          - name: FilePath
+            defaultValue: ""
+            type: file
+            metadata:
+              description: Python file, absolute or relative to the .pslk file
+              filters:
+                Python files: [py]
+          - *EntryPoint
+          - *InputPortTypes
+          - *OutputPortTypes
+          - *SampleTime
+          - *Parameters
+          - *PythonVersion
+          - *PythonEnvironment
+        inputPortNumber: length(InputPortTypes)
+        outputPortNumber: length(OutputPortTypes)
+        inputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: InputPortTypes
+        outputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: OutputPortTypes

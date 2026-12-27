@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.19)
 
 set(PROJECT_VERSION "0.1.0")
 set(PROJECT_VERSION_UNDERSCORE "0_1_0")
@@ -37,7 +37,11 @@ find_package(PySysLinkBase ${PYSYSLINK_BASE_VERSION} REQUIRED)
 
 # Add subdirectories
 add_subdirectory(src)
-# add_subdirectory(Tests)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
 
 
 
@@ -57,6 +61,10 @@ install(TARGETS BlockTypeSupportsBasicPythonSupport
 )
 
 
+install(TARGETS PySysLinkPythonCore
+    LIBRARY DESTINATION ${PLUGIN_INSTALL_DIR}
+)
+
 configure_file(
     ${CMAKE_SOURCE_DIR}/basic_python_support.pslkbtsp.yaml.in
     ${CMAKE_BINARY_DIR}/basic_python_support.${PROJECT_VERSION_UNDERSCORE}.pslkbtsp.yaml
@@ -75,6 +83,12 @@ install(FILES ${CMAKE_BINARY_DIR}/basic_python_support.${PROJECT_VERSION_UNDERSC
 
 install(FILES ${CMAKE_BINARY_DIR}/basic_blocks_python.${PROJECT_VERSION_UNDERSCORE}.pslkblp.yaml
     DESTINATION ${PLUGIN_INSTALL_DIR}
+)
+
+install(
+    DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/toolkit_python_plugin/
+    DESTINATION ${PLUGIN_INSTALL_DIR}/toolkit_block_libraries/toolkit_python_plugin
+    PATTERN "__pycache__" EXCLUDE
 )
 
 include(CMakePackageConfigHelpers)
@@ -111,7 +125,7 @@ install(
 
 
 # Ensure the libraries are installed correctly
-install(TARGETS BlockTypeSupportsBasicPythonSupport
+install(TARGETS BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore
         ARCHIVE DESTINATION lib
         LIBRARY DESTINATION lib)
 

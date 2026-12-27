@@ -10,25 +10,80 @@ blockLibraries:
     blockTypes:
       - name: BasicPython
         configurationValues:
-          - name: PythonModule
+          - name: PythonFilePath
             defaultValue: ""
+            type: file
+            metadata:
+              filters:
+                Python files: [py]
+          - name: EntryPoint
+            defaultValue: compute_outputs
             type: string
-          - name: PythonClass
-            defaultValue: ""
-            type: string
-          - name: InputPortNumber
-            defaultValue: 1
-            type: int
-            min: 0
-          - name: OutputPortNumber
-            defaultValue: 1
-            type: int
-            min: 0
+            metadata:
+              description: Name of the function or class to run
+          - name: InputPortTypes
+            defaultValue: [double]
+            type: enum[]
+            metadata:
+              description: Type of each input port
+              options:
+                - int
+                - double
+                - bool
+                - complex_double
+                - string
+                - matrix<int>
+                - matrix<double>
+                - matrix<bool>
+                - matrix<complex_double>
+          - name: OutputPortTypes
+            defaultValue: [double]
+            type: enum[]
+            metadata:
+              description: Type of each output port
+              options:
+                - int
+                - double
+                - bool
+                - complex_double
+                - string
+                - matrix<int>
+                - matrix<double>
+                - matrix<bool>
+                - matrix<complex_double>
+          - name: SampleTime
+            defaultValue: -1
+            type: double
+            metadata:
+              description: Discrete sample time, or -1 to inherit it
           - name: Parameters
-            type: string[]
-            defaultValue:
-            - SampleParameter:1.0
-        inputPortNumber: InputPortNumber
-        outputPortNumber: OutputPortNumber
-    
-      
+            defaultValue: "{}"
+            type: string
+            metadata:
+              description: 'JSON object given to the class, for example {"gain": 2}'
+          - name: PythonVersion
+            defaultValue: default
+            type: enum
+            metadata:
+              description: All Python blocks of a simulation must use the same version
+              options:
+                - default
+                - "3.11"
+                - "3.12"
+                - "3.13"
+                - "3.14"
+          - name: PythonEnvironment
+            defaultValue: ""
+            type: directory
+            metadata:
+              description: Virtual environment folder (optional)
+        inputPortNumber: length(InputPortTypes)
+        outputPortNumber: length(OutputPortTypes)
+        inputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: InputPortTypes
+        outputPortTypes:
+          by_configuration:
+            port_category: FullySupportedSignalValue
+            configuration_value: OutputPortTypes
