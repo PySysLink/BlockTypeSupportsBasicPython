@@ -4,8 +4,8 @@
 
 #include <stdexcept>
 
-#include "LoggerInstance.h"
 #include "Paths.h"
+#include <PySysLinkBase/Logging.h>
 
 #ifndef PYSYSLINK_PYTHON_CORE_FILENAME
 #error "PYSYSLINK_PYTHON_CORE_FILENAME must be defined by the build"
@@ -28,12 +28,9 @@ namespace BlockTypeSupports::BasicPythonSupport
         // support being unloaded.
         LoadedRuntime loadedRuntime;
 
-        void LogInfo(const std::string& message)
+        void LogInfo([[maybe_unused]] const std::string& message)
         {
-            if (auto logger = LoggerInstance::GetLogger())
-            {
-                logger->info(message);
-            }
+            PSL_LOG_DEBUG("plugin/python", "{}", message);
         }
 
         std::string LastDynamicLoaderError()

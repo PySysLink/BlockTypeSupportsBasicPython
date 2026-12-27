@@ -14,13 +14,12 @@ set(PYSYSLINK_TEST_NUMPY_ENVIRONMENTS "" CACHE STRING
     "List of virtual environments with NumPy, one for each Python version to test")
 
 find_package(Eigen3 REQUIRED NO_MODULE)
-find_package(fmt REQUIRED)
-find_package(spdlog REQUIRED)
 
 add_executable(PythonTests Python_test.cpp)
 target_include_directories(PythonTests PRIVATE ${PySysLinkBase_INCLUDE_DIRS})
 target_link_libraries(PythonTests PRIVATE
-    PySysLinkBase::PySysLinkBase gtest spdlog::spdlog_header_only Eigen3::Eigen yaml-cpp fmt::fmt ${CMAKE_DL_LIBS})
+    PySysLinkBase::PySysLinkBase gtest Eigen3::Eigen yaml-cpp ${CMAKE_DL_LIBS})
+pysyslink_link_logging(PythonTests)
 add_dependencies(PythonTests BlockTypeSupportsBasicPythonSupport)
 
 function(add_python_test name case version)

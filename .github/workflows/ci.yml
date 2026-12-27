@@ -42,7 +42,6 @@ jobs:
             libboost-all-dev \
             libhdf5-dev \
             libfmt-dev \
-            libspdlog-dev \
             libyaml-cpp-dev \
             libeigen3-dev
 
