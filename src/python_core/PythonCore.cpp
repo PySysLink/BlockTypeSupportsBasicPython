@@ -72,15 +72,21 @@ namespace BlockTypeSupports::BasicPythonSupport
                         }
                     }
                 }
-                compute = CheckNew(PyObject_CallFunction(
+                const auto functions = CheckNew(PyObject_CallFunction(
                     SupportFunction("load_block").Get(), "sss", definition.filePath.c_str(),
                     definition.entryPoint.c_str(), definition.parameters.c_str()));
+                compute = CheckNew(PySequence_GetItem(functions.Get(), 0));
+                zeroCrossings = CheckNew(PySequence_GetItem(functions.Get(), 1));
+                hasZeroCrossings = zeroCrossings.Get() != Py_None;
+                zeroCrossingValues = SupportFunction("zero_crossing_values");
             }
 
             ~PythonBlock() override
             {
                 GilLock lock;
                 compute = PythonObject();
+                zeroCrossings = PythonObject();
+                zeroCrossingValues = PythonObject();
                 makeMatrix = PythonObject();
                 readMatrix = PythonObject();
             }
@@ -95,27 +101,78 @@ namespace BlockTypeSupports::BasicPythonSupport
                 GilLock lock;
                 const MatrixFunctions matrixFunctions{makeMatrix.Get(), readMatrix.Get()};
 
-                const auto arguments = CheckNew(PyTuple_New(static_cast<Py_ssize_t>(3 + inputs.size())));
+                const auto arguments = Arguments(sampleTime, currentTime, isMinorStep, inputs, matrixFunctions);
+                const auto result = CheckNew(PyObject_CallObject(compute.Get(), arguments.Get()));
+                ReadOutputs(result.Get(), matrixFunctions, outputs);
+            }
+
+            bool HasZeroCrossings() const override { return hasZeroCrossings; }
+
+            std::vector<double> ComputeZeroCrossings(
+                std::optional<double> sampleTime,
+                double currentTime,
+                const std::vector<SignalValue>& inputs) override
+            {
+                GilLock lock;
+                const MatrixFunctions matrixFunctions{makeMatrix.Get(), readMatrix.Get()};
+                const auto arguments = Arguments(sampleTime, currentTime, std::nullopt, inputs, matrixFunctions);
+                const auto result = CheckNew(PyObject_CallObject(zeroCrossings.Get(), arguments.Get()));
+                const auto values = CheckNew(
+                    PyObject_CallFunctionObjArgs(zeroCrossingValues.Get(), result.Get(), nullptr));
+
+                std::vector<double> crossings;
+                const Py_ssize_t count = PySequence_Size(values.Get());
+                for (Py_ssize_t i = 0; i < count; ++i)
+                {
+                    const auto item = CheckNew(PySequence_GetItem(values.Get(), i));
+                    SignalValue crossing{0.0};
+                    try
+                    {
+                        FromPython(item.Get(), matrixFunctions, crossing);
+                    }
+                    catch (const std::exception& error)
+                    {
+                        throw std::runtime_error("Zero crossing " + std::to_string(i) + ": " + error.what());
+                    }
+                    crossings.push_back(std::get<double>(crossing));
+                }
+                return crossings;
+            }
+
+        private:
+            PythonObject compute;
+            PythonObject zeroCrossings; // None if the block does not define it
+            bool hasZeroCrossings = false;
+            PythonObject zeroCrossingValues;
+            PythonObject makeMatrix;
+            PythonObject readMatrix;
+
+            // isMinorStep is only an argument of compute_outputs.
+            static PythonObject Arguments(
+                std::optional<double> sampleTime,
+                double currentTime,
+                std::optional<bool> isMinorStep,
+                const std::vector<SignalValue>& inputs,
+                const MatrixFunctions& matrixFunctions)
+            {
+                auto arguments = CheckNew(
+                    PyTuple_New(static_cast<Py_ssize_t>((isMinorStep ? 3 : 2) + inputs.size())));
                 Py_ssize_t position = 0;
                 const auto addArgument = [&](PythonObject argument) {
                     CheckStatus(PyTuple_SetItem(arguments.Get(), position++, argument.Release()));
                 };
                 addArgument(sampleTime ? CheckNew(PyFloat_FromDouble(*sampleTime)) : PythonObject::Borrow(Py_None));
                 addArgument(CheckNew(PyFloat_FromDouble(currentTime)));
-                addArgument(CheckNew(PyBool_FromLong(isMinorStep)));
+                if (isMinorStep)
+                {
+                    addArgument(CheckNew(PyBool_FromLong(*isMinorStep)));
+                }
                 for (const auto& input : inputs)
                 {
                     addArgument(ToPython(input, matrixFunctions));
                 }
-
-                const auto result = CheckNew(PyObject_CallObject(compute.Get(), arguments.Get()));
-                ReadOutputs(result.Get(), matrixFunctions, outputs);
+                return arguments;
             }
-
-        private:
-            PythonObject compute;
-            PythonObject makeMatrix;
-            PythonObject readMatrix;
 
             // Several outputs are returned as a tuple or list. A single output may be
             // returned directly; a list is then the value itself (a matrix).

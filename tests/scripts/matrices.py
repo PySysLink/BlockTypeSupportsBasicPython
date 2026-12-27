@@ -31,3 +31,14 @@ def floats(sample_time, current_time, is_minor_step):
 
 def huge(sample_time, current_time, is_minor_step):
     return np.array([[2**40]])
+
+
+class Crossings:
+    def __init__(self, parameters):
+        pass
+
+    def compute_outputs(self, sample_time, current_time, is_minor_step, u):
+        pass
+
+    def zero_crossings(self, sample_time, current_time, u):
+        return (u - 2.0).ravel()

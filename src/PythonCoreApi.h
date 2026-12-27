@@ -54,6 +54,14 @@ namespace BlockTypeSupports::BasicPythonSupport
             bool isMinorStep,
             const std::vector<SignalValue>& inputs,
             std::vector<SignalValue>& outputs) = 0;
+
+        virtual bool HasZeroCrossings() const = 0;
+
+        // Values whose changes of sign are the events of the block.
+        virtual std::vector<double> ComputeZeroCrossings(
+            std::optional<double> sampleTime,
+            double currentTime,
+            const std::vector<SignalValue>& inputs) = 0;
     };
 
     class IPythonCore

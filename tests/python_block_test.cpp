@@ -253,6 +253,53 @@ namespace
         Check(directFeedthrough->GetInputPorts()[0]->HasDirectFeedthrough(), "direct feedthrough");
     }
 
+    std::vector<double> ZeroCrossings(const Block& block, double time = 0.0)
+    {
+        std::vector<double> values;
+        for (const auto& event : block->GetEvents(std::make_shared<SampleTime>(SampleTimeType::continuous, 0), time, {}))
+        {
+            values.push_back(event.first);
+        }
+        return values;
+    }
+
+    void TestZeroCrossings()
+    {
+        using Values = std::vector<double>;
+        const auto factories = LoadPlugin();
+
+        const auto method = Create(factories, "Saturation", {"double"}, {"double"},
+            {{"Parameters", std::string(R"({"limits": [-1, 2]})")}});
+        SetInput(method, 0, 1.5);
+        Check(ZeroCrossings(method) == Values{2.5, -0.5}, "method of a class");
+        SetInput(method, 0, 3.0); // uses the current inputs, without computing the outputs
+        Check(ZeroCrossings(method) == Values{4.0, 1.0}, "inputs of the block");
+
+        const auto function = Create(factories, "compute_outputs", {"double"}, {"double"},
+            {{"PythonFilePath", scriptsDirectory + "/zero_crossings.py"}});
+        SetInput(function, 0, 3.0);
+        Check(ZeroCrossings(function, 2.0) == Values{1.0}, "function of the file");
+
+        const auto none = Create(factories, "identity", {"double"}, {"double"});
+        Check(ZeroCrossings(none).empty(), "block without zero crossings");
+
+        const auto returning = [&](const std::string& expression) {
+            return Create(factories, "CrossingResult", {}, {"int"},
+                {{"Parameters", R"({"result": ")" + expression + R"("})"}});
+        };
+        Check(ZeroCrossings(returning("()")).empty(), "empty result");
+        Check(ZeroCrossings(returning("(x for x in (1, -2.5))")) == Values{1.0, -2.5}, "iterator");
+        const auto error = [&](const std::string& expression, Strings texts) {
+            texts.push_back("Python block 'test block' at time 1.5");
+            CheckError([&] { ZeroCrossings(returning(expression), 1.5); }, texts);
+        };
+        error("None", {"Zero crossing 0: expected double, got NoneType"});
+        error("(1, 'a')", {"Zero crossing 1: expected double, got str"});
+        error("(1, 2 > 1)", {"got bool", "u - 1 instead of u > 1"});
+        error("1 / 0", {"ZeroDivisionError", "in zero_crossings"});
+        CheckError([&] { Create(factories, "CrossingsNotCallable", {}, {"int"}); }, {"is not a function"});
+    }
+
     void TestScriptErrors()
     {
         const auto factories = LoadPlugin();
@@ -337,6 +384,10 @@ namespace
         CheckOutput(scalars, 2, true);
         CheckOutput(scalars, 3, std::complex<double>(1, 2));
         CheckOutput(scalars, 4, std::string("text"));
+
+        const auto crossings = Create(factories, "Crossings", {"matrix<double>"}, {}, script);
+        SetInput(crossings, 0, matrix);
+        Check(ZeroCrossings(crossings) == std::vector<double>{-1, 0, 1, 2, 3, 4}, "zero crossings of a matrix");
 
         const auto error = [&](const std::string& entryPoint, const std::string& type, const std::string& text) {
             const auto block = Create(factories, entryPoint, {}, {type}, script);
@@ -440,6 +491,7 @@ int main(int argc, char** argv)
     const std::map<std::string, void (*)()> tests{
         {"values", TestValues},
         {"entry_points", TestEntryPoints},
+        {"zero_crossings", TestZeroCrossings},
         {"script_errors", TestScriptErrors},
         {"matrices", TestMatrices},
         {"environment", TestEnvironment},

@@ -51,7 +51,7 @@ foreach(version IN LISTS test_versions)
     set_tests_properties(python_${version}_create_environment PROPERTIES
         FIXTURES_SETUP environment_${version})
 
-    foreach(case values entry_points script_errors version_from_options running_interpreter print)
+    foreach(case values entry_points zero_crossings script_errors version_from_options running_interpreter print)
         add_python_block_test(python_${version}_${case} ${case} ${version})
     endforeach()
     set_tests_properties(python_${version}_print PROPERTIES

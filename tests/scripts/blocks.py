@@ -68,6 +68,42 @@ class Parameters:
         return self.text
 
 
+class Saturation:
+    def __init__(self, parameters):
+        self.limits = parameters["limits"]
+
+    def compute_outputs(self, sample_time, current_time, is_minor_step, u):
+        low, high = self.limits
+        return min(max(u, low), high)
+
+    def zero_crossings(self, sample_time, current_time, u):
+        assert sample_time is None and type(u) is float
+        return [u - limit for limit in self.limits]
+
+
+class CrossingResult:
+    """zero_crossings returns the result of evaluating a parameter."""
+
+    def __init__(self, parameters):
+        self.expression = parameters["result"]
+
+    def compute_outputs(self, sample_time, current_time, is_minor_step):
+        return 0
+
+    def zero_crossings(self, sample_time, current_time):
+        return eval(self.expression)
+
+
+class CrossingsNotCallable:
+    zero_crossings = 1
+
+    def __init__(self, parameters):
+        pass
+
+    def compute_outputs(self, sample_time, current_time, is_minor_step):
+        return 0
+
+
 class NoCompute:
     def __init__(self, parameters):
         pass

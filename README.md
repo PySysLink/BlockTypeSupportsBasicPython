@@ -45,6 +45,28 @@ class Block:
 - Each block has its own copy of the module, so blocks do not share state.
 - A file can import other modules from its folder.
 
+### Zero crossings
+
+In continuous time, the solver can step over the instant when a block changes its
+behavior. Define `zero_crossings` to make it stop there. It returns a number, or several,
+that change sign at those instants:
+
+```python
+def compute_outputs(sample_time, current_time, is_minor_step, u):
+    return min(max(u, -1.0), 1.0)
+
+def zero_crossings(sample_time, current_time, u):
+    return u - 1.0, u + 1.0
+```
+
+- If the entry point is a class, `zero_crossings` is a method of the class. If it is a
+  function, it is a function of the same file.
+- The arguments are the ones of `compute_outputs`, without `is_minor_step`.
+- It must always return the same number of values.
+- The solver calls it many times while it looks for the instant, also with times that go
+  back, so it must not change the state of the block.
+- It is not used with a discrete sample time.
+
 ### Port types
 
 | Port type | Python type |

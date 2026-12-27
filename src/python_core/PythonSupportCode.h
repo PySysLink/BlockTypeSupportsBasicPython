@@ -62,7 +62,7 @@ def _decode_parameter(value):
 
 
 def load_block(path, entry_point, parameters):
-    """Return the callable that computes the outputs of a block."""
+    """Return the callables that compute the outputs and the zero crossings (or None) of a block."""
     if not os.path.isfile(path):
         raise BlockError(f"Python file not found: {path}")
     try:
@@ -94,7 +94,7 @@ def load_block(path, entry_point, parameters):
         compute = getattr(block, "compute_outputs", None)
         if not callable(compute):
             raise BlockError(f"Class '{entry_point}' in {path} has no compute_outputs method")
-        return compute
+        return compute, _zero_crossings(block, f"class '{entry_point}'")
     if not callable(entry):
         raise BlockError(f"'{entry_point}' in {path} is neither a function nor a class")
     if parameters:
@@ -102,7 +102,31 @@ def load_block(path, entry_point, parameters):
             f"'{entry_point}' is a function, so it cannot receive Parameters. "
             "Use a class whose __init__ takes them"
         )
-    return entry
+    return entry, _zero_crossings(module, path)
+
+
+def _zero_crossings(owner, description):
+    function = getattr(owner, "zero_crossings", None)
+    if function is not None and not callable(function):
+        raise BlockError(f"zero_crossings in {description} is not a function")
+    return function
+
+
+def zero_crossing_values(result):
+    """Return the result of zero_crossings, a number or several, as a tuple."""
+    try:
+        values = iter(result)
+    except TypeError:
+        values = (result,)
+    values = tuple(values)
+    for value in values:
+        # The solver looks for changes of sign, and a condition has none.
+        if type(value).__name__ in ("bool", "bool_"):
+            raise BlockError(
+                "zero_crossings must return numbers that change sign at the event, got bool. "
+                "For example, return u - 1 instead of u > 1"
+            )
+    return values
 
 
 def require_numpy():
