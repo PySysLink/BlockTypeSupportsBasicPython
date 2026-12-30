@@ -9,10 +9,14 @@ blockLibraries:
   - name: BasicBlocksPython
     blockTypes:
       - name: BasicPython
+        description: >-
+          Runs a function or a class of a Python file. It is the low level version of PythonBlockEmbedded and
+          PythonFileBlock.
         configurationValues:
           - name: PythonFilePath
             defaultValue: ""
             type: file
+            description: File with the code
             metadata:
               filters:
                 Python files: [py]

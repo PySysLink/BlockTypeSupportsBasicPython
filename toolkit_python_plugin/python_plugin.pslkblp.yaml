@@ -7,6 +7,9 @@ blockLibraries:
   - name: python_plugin
     blockTypes:
       - name: PythonBlockEmbedded
+        description: >-
+          Runs Python code that is written in the block. The code is a function that calculates the outputs, or a class
+          if the block has parameters or a state.
         configurationValues:
           - name: Code
             defaultValue: |
@@ -98,6 +101,9 @@ blockLibraries:
             configuration_value: OutputPortTypes
 
       - name: PythonFileBlock
+        description: >-
+          Runs a function or a class of a Python file. It is like PythonBlockEmbedded, but the code can be used in
+          several blocks and edited with other tools.
         configurationValues:
           - name: FilePath
             defaultValue: ""
