@@ -45,7 +45,6 @@ namespace BlockTypeSupports::BasicPythonSupport
 
     private:
         void ReadInputs() const;
-        [[noreturn]] void ThrowBlockError(double time, const std::exception& error) const;
 
         std::shared_ptr<PySysLinkBase::SampleTime> sampleTime;
         std::vector<std::shared_ptr<PySysLinkBase::InputPort>> inputPorts;

@@ -63,6 +63,7 @@ namespace
         Configuration configuration{
             {"Id", std::string("id")},
             {"Name", std::string("test block")},
+            {"BlockClass", std::string("BasicBlocksPython/BasicPython")},
             {"InputPortNumber", static_cast<int>(inputs.size())},
             {"InputPortTypes", PortTypes(inputs)},
             {"OutputPortNumber", static_cast<int>(outputs.size())},
@@ -272,8 +273,7 @@ TEST(Python, ZeroCrossings)
     };
     EXPECT_TRUE(ZeroCrossings(returning("()")).empty()) << "empty result";
     EXPECT_EQ(ZeroCrossings(returning("(x for x in (1, -2.5))")), (Values{1.0, -2.5})) << "iterator";
-    const auto error = [&](const std::string& expression, Strings texts) {
-        texts.push_back("Python block 'test block' at time 1.5");
+    const auto error = [&](const std::string& expression, const Strings& texts) {
         ExpectError([&] { ZeroCrossings(returning(expression), 1.5); }, texts);
     };
     error("None", {"Zero crossing 0: expected double, got NoneType"});
@@ -286,8 +286,7 @@ TEST(Python, ZeroCrossings)
 TEST(Python, ScriptErrors)
 {
     const auto factories = LoadPlugin();
-    const auto creationError = [&](const std::string& entryPoint, const Configuration& overrides, Strings texts) {
-        texts.push_back("Python block 'test block'");
+    const auto creationError = [&](const std::string& entryPoint, const Configuration& overrides, const Strings& texts) {
         ExpectError([&] { Create(factories, entryPoint, {}, {"int"}, overrides); }, texts);
     };
     creationError("version", {{"PythonFilePath", std::string("/missing.py")}}, {"Python file not found: /missing.py"});
@@ -304,7 +303,7 @@ TEST(Python, ScriptErrors)
 
     const auto computeError = [&](const std::string& entryPoint, const Strings& outputs, Strings texts) {
         const auto block = Create(factories, entryPoint, {}, outputs);
-        texts.push_back("Python block 'test block' at time 1.5");
+        texts.push_back("Error in block 'test block' (BasicBlocksPython/BasicPython, id id) at time 1.5: ");
         ExpectError([&] { Compute(block, 1.5); }, texts);
     };
     computeError("raises", {"int"}, {"ValueError: block failure", "blocks.py", "in raises"});

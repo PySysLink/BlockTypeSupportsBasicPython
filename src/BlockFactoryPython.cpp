@@ -62,36 +62,28 @@ namespace BlockTypeSupports::BasicPythonSupport
         std::shared_ptr<PySysLinkBase::IBlockEventsHandler> eventHandler)
     {
         using Manager = PySysLinkBase::ConfigurationValueManager;
-        const auto name = Manager::TryGetConfigurationValue<std::string>("Name", blockConfiguration);
-        try
-        {
-            const auto inputTypes = PySysLinkBase::ParsePortTypeMetadatas(
-                Manager::TryGetConfigurationValue<std::vector<std::string>>("InputPortTypes", blockConfiguration));
-            const auto outputTypes = PySysLinkBase::ParsePortTypeMetadatas(
-                Manager::TryGetConfigurationValue<std::vector<std::string>>("OutputPortTypes", blockConfiguration));
+        const auto inputTypes = PySysLinkBase::ParsePortTypeMetadatas(
+            Manager::TryGetConfigurationValue<std::vector<std::string>>("InputPortTypes", blockConfiguration));
+        const auto outputTypes = PySysLinkBase::ParsePortTypeMetadatas(
+            Manager::TryGetConfigurationValue<std::vector<std::string>>("OutputPortTypes", blockConfiguration));
 
-            PythonBlockDefinition definition;
-            definition.filePath = Paths::Absolute(
-                Manager::TryGetConfigurationValue<std::string>("PythonFilePath", blockConfiguration));
-            definition.entryPoint = Manager::TryGetConfigurationValue<std::string>("EntryPoint", blockConfiguration);
-            definition.parameters = GetOr<std::string>(blockConfiguration, "Parameters", "{}");
-            definition.inputTypes = SignalTypeNames(inputTypes);
-            definition.outputTypes = SignalTypeNames(outputTypes);
+        PythonBlockDefinition definition;
+        definition.filePath = Paths::Absolute(
+            Manager::TryGetConfigurationValue<std::string>("PythonFilePath", blockConfiguration));
+        definition.entryPoint = Manager::TryGetConfigurationValue<std::string>("EntryPoint", blockConfiguration);
+        definition.parameters = GetOr<std::string>(blockConfiguration, "Parameters", "{}");
+        definition.inputTypes = SignalTypeNames(inputTypes);
+        definition.outputTypes = SignalTypeNames(outputTypes);
 
-            PythonPluginOptions options;
-            options.selection = ReadSelection(
-                pluginConfiguration, "BasicPythonSupport/pythonVersion", "BasicPythonSupport/pythonEnvironment");
-            options.modulePaths = GetOr<std::vector<std::string>>(
-                pluginConfiguration, "BasicPythonSupport/pythonModulePaths", {});
+        PythonPluginOptions options;
+        options.selection = ReadSelection(
+            pluginConfiguration, "BasicPythonSupport/pythonVersion", "BasicPythonSupport/pythonEnvironment");
+        options.modulePaths = GetOr<std::vector<std::string>>(
+            pluginConfiguration, "BasicPythonSupport/pythonModulePaths", {});
 
-            auto& core = PythonRuntime::GetCore(
-                options, ReadSelection(blockConfiguration, "PythonVersion", "PythonEnvironment"));
-            return std::make_shared<SimulationBlockPython>(
-                blockConfiguration, eventHandler, inputTypes, outputTypes, core.CreateBlock(definition));
-        }
-        catch (const std::exception& error)
-        {
-            throw std::runtime_error("Python block '" + name + "': " + error.what());
-        }
+        auto& core = PythonRuntime::GetCore(
+            options, ReadSelection(blockConfiguration, "PythonVersion", "PythonEnvironment"));
+        return std::make_shared<SimulationBlockPython>(
+            blockConfiguration, eventHandler, inputTypes, outputTypes, core.CreateBlock(definition));
     }
 }

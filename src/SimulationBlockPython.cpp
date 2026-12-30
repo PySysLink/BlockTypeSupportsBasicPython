@@ -80,27 +80,14 @@ namespace BlockTypeSupports::BasicPythonSupport
         }
     }
 
-    void SimulationBlockPython::ThrowBlockError(double time, const std::exception& error) const
-    {
-        throw std::runtime_error(
-            "Python block '" + GetName() + "' at time " + std::to_string(time) + ": " + error.what());
-    }
-
     const std::vector<std::shared_ptr<PySysLinkBase::OutputPort>> SimulationBlockPython::_ComputeOutputsOfBlock(
         const std::shared_ptr<PySysLinkBase::SampleTime> currentSampleTime,
         double currentTime,
         bool isMinorStep)
     {
         ReadInputs();
-        try
-        {
-            pythonBlock->ComputeOutputs(
-                DiscreteSampleTime(currentSampleTime), currentTime, isMinorStep, inputValues, outputValues);
-        }
-        catch (const std::exception& error)
-        {
-            ThrowBlockError(currentTime, error);
-        }
+        pythonBlock->ComputeOutputs(
+            DiscreteSampleTime(currentSampleTime), currentTime, isMinorStep, inputValues, outputValues);
 
         for (std::size_t i = 0; i < outputPorts.size(); ++i)
         {
@@ -125,17 +112,10 @@ namespace BlockTypeSupports::BasicPythonSupport
         }
 
         ReadInputs();
-        try
+        for (const double value :
+             pythonBlock->ComputeZeroCrossings(DiscreteSampleTime(currentSampleTime), eventTime, inputValues))
         {
-            for (const double value :
-                 pythonBlock->ComputeZeroCrossings(DiscreteSampleTime(currentSampleTime), eventTime, inputValues))
-            {
-                events.emplace_back(value, std::numeric_limits<double>::quiet_NaN());
-            }
-        }
-        catch (const std::exception& error)
-        {
-            ThrowBlockError(eventTime, error);
+            events.emplace_back(value, std::numeric_limits<double>::quiet_NaN());
         }
         return events;
     }
