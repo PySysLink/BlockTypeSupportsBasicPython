@@ -67,6 +67,13 @@ def compile_block(plugin, pslk_path, block_type, model_parameters=None, **values
     return structure, structure.blocks[0].to_dict()
 
 
+def test_ports_have_a_number_if_there_are_several(plugin, pslk_path):
+    for types, labels in ((["double"], [""]), (["double", "int"], ["1", "2"]), ([], [])):
+        block = create_block(plugin, pslk_path, "PythonBlockEmbedded", InputPortTypes=types, OutputPortTypes=types)
+        render = plugin.get_block_render_information(block, str(pslk_path))
+        assert render.input_port_labels == render.output_port_labels == labels
+
+
 def test_embedded_block_is_written_to_a_file(plugin, pslk_path):
     code = "# ñ\ndef f(sample_time, current_time, is_minor_step, a, b):\n    return a\n"
     structure, block = compile_block(
