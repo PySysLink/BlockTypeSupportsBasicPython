@@ -21,6 +21,10 @@ add_library(PySysLinkPythonCore SHARED
             )
 
 # Only the headers are needed, from any version from 3.11 on.
+if(WIN32 AND NOT DEFINED Python3_FIND_REGISTRY)
+    # In the terminal of MSYS2, CMake would only search the Python of MSYS2. The one of python.org is in the registry
+    set(Python3_FIND_REGISTRY FIRST)
+endif()
 find_package(Python3 3.11 REQUIRED COMPONENTS Development.Module)
 
 include(FetchContent)
