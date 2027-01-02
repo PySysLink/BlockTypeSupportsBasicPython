@@ -18,7 +18,8 @@ find_package(Eigen3 REQUIRED NO_MODULE)
 add_executable(PythonTests Python_test.cpp)
 target_include_directories(PythonTests PRIVATE ${PySysLinkBase_INCLUDE_DIRS})
 target_link_libraries(PythonTests PRIVATE
-    PySysLinkBase::PySysLinkBase gtest Eigen3::Eigen yaml-cpp ${CMAKE_DL_LIBS})
+    PySysLinkBase::PySysLinkBase gtest Eigen3::Eigen ${CMAKE_DL_LIBS})
+pysyslink_link_yaml_cpp(PythonTests)
 pysyslink_link_logging(PythonTests)
 add_dependencies(PythonTests BlockTypeSupportsBasicPythonSupport)
 
@@ -31,11 +32,23 @@ endfunction()
 
 set(test_versions "")
 foreach(minor RANGE 11 20)
-    find_program(PYSYSLINK_TEST_PYTHON_3_${minor} python3.${minor})
+    if(WIN32)
+        # Without its version in the name, and where its installer says
+        set(key "SOFTWARE\\Python\\PythonCore\\3.${minor}\\InstallPath")
+        find_program(PYSYSLINK_TEST_PYTHON_3_${minor} python
+            PATHS "[HKEY_CURRENT_USER\\${key}]" "[HKEY_LOCAL_MACHINE\\${key}]" NO_DEFAULT_PATH)
+        if(PYSYSLINK_TEST_PYTHON_3_${minor})
+            get_filename_component(folder ${PYSYSLINK_TEST_PYTHON_3_${minor}} DIRECTORY)
+            set(library_3.${minor} ${folder}/python3${minor}.dll)
+        endif()
+    else()
+        find_program(PYSYSLINK_TEST_PYTHON_3_${minor} python3.${minor})
+        set(library_3.${minor} libpython3.${minor}.so.1.0)
+    endif()
     if(PYSYSLINK_TEST_PYTHON_3_${minor})
         execute_process(
             COMMAND ${PYSYSLINK_TEST_PYTHON_3_${minor}} -c
-                "import ctypes; ctypes.CDLL('libpython3.${minor}.so.1.0')"
+                "import ctypes; ctypes.CDLL('${library_3.${minor}}')"
             RESULT_VARIABLE result ERROR_QUIET)
         if(result EQUAL 0)
             list(APPEND test_versions 3.${minor})
@@ -56,9 +69,10 @@ foreach(version IN LISTS test_versions)
     set_tests_properties(python_${version}_create_environment PROPERTIES
         FIXTURES_SETUP environment_${version})
 
-    foreach(case Values EntryPoints ZeroCrossings ScriptErrors VersionFromOptions RunningInterpreter Print)
+    foreach(case Values EntryPoints ZeroCrossings ScriptErrors VersionFromOptions Print)
         add_python_test(python_${version}_${case} ${case} ${version})
     endforeach()
+    add_python_test(python_${version}_RunningInterpreter RunningInterpreter ${version} ${library_${version}})
     set_tests_properties(python_${version}_Print PROPERTIES
         PASS_REGULAR_EXPRESSION "text printed by the block")
 
@@ -83,8 +97,13 @@ if(test_versions)
 endif()
 
 foreach(environment IN LISTS PYSYSLINK_TEST_NUMPY_ENVIRONMENTS)
+    if(WIN32)
+        set(program ${environment}/Scripts/python.exe)
+    else()
+        set(program ${environment}/bin/python)
+    endif()
     execute_process(
-        COMMAND ${environment}/bin/python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+        COMMAND ${program} -c "import sys; print('%d.%d' % sys.version_info[:2])"
         OUTPUT_VARIABLE version OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     add_python_test(python_${version}_matrices Matrices ${version} ${environment})
 endforeach()

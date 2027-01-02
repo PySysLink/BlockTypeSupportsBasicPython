@@ -5,8 +5,7 @@
 
 #include <gtest/gtest.h>
 
-#include <dlfcn.h>
-
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -18,6 +17,7 @@
 
 #include <PySysLinkBase/BlockEventsHandler.h>
 #include <PySysLinkBase/BlockTypeSupportPluginLoader.h>
+#include <PySysLinkBase/DynamicLibrary.h>
 #include <PySysLinkBase/ModelParser.h>
 #include <PySysLinkBase/PortsAndSignalValues/SignalValue.h>
 #include <PySysLinkBase/SpdlogManager.h>
@@ -158,9 +158,9 @@ namespace
 
 TEST(Python, Values)
 {
-    EXPECT_TRUE(!dlsym(RTLD_DEFAULT, "Py_IsInitialized")) << "libpython is loaded before it is needed";
+    EXPECT_TRUE(!DynamicLibrary::FindLoadedSymbol("Py_IsInitialized")) << "libpython is loaded before it is needed";
     const auto factories = LoadPlugin();
-    EXPECT_TRUE(!dlsym(RTLD_DEFAULT, "Py_IsInitialized")) << "loading the plugin loads libpython";
+    EXPECT_TRUE(!DynamicLibrary::FindLoadedSymbol("Py_IsInitialized")) << "loading the plugin loads libpython";
     ExpectVersion(factories, version);
 
     const auto extensions = Create(factories, "c_extensions", {}, {"double"});
@@ -289,7 +289,7 @@ TEST(Python, ScriptErrors)
     const auto creationError = [&](const std::string& entryPoint, const Configuration& overrides, const Strings& texts) {
         ExpectError([&] { Create(factories, entryPoint, {}, {"int"}, overrides); }, texts);
     };
-    creationError("version", {{"PythonFilePath", std::string("/missing.py")}}, {"Python file not found: /missing.py"});
+    creationError("version", {{"PythonFilePath", std::string("/missing.py")}}, {"Python file not found: ", "missing.py"});
     creationError("broken", {{"PythonFilePath", scriptsDirectory + "/syntax_error.py"}},
                   {"SyntaxError", "syntax_error.py", "line 1"});
     creationError("missing", {}, {"'missing' is not defined"});
@@ -389,7 +389,9 @@ TEST(Python, Environment) // argument: environment without NumPy, with marker mo
     const auto block = Create(factories, "environment", {}, {"int", "string", "bool"}, selection);
     Compute(block);
     ExpectOutput(block, 0, 42);
-    EXPECT_EQ(Output<std::string>(block, 1), argument);
+    std::string path = Output<std::string>(block, 1);
+    std::replace(path.begin(), path.end(), '\\', '/'); // the separator of Windows
+    EXPECT_EQ(path, argument);
     ExpectOutput(block, 2, false);
     ExpectError([&] { Create(factories, "identity", {"matrix<double>"}, {}, selection); },
                {"NumPy", "not installed for Python " + version});
@@ -428,7 +430,12 @@ TEST(Python, InvalidSelection) // argument: environment of another version
     const auto error = [&](const Configuration& overrides, const Strings& texts) {
         ExpectError([&] { ExpectVersion(factories, "", overrides); }, texts);
     };
-    error({{"PythonVersion", std::string("3.99")}}, {"Python 3.99 is not available", "libpython3.99.so.1.0"});
+    error({{"PythonVersion", std::string("3.99")}}, {"Python 3.99 is not available",
+#ifdef _WIN32
+        "python399.dll"});
+#else
+        "libpython3.99.so.1.0"});
+#endif
     error({{"PythonVersion", std::string("3.10")}}, {"3.10 is not supported", "minimum version is 3.11"});
     error({{"PythonVersion", std::string("latest")}}, {"Invalid Python version 'latest'"});
     error({{"PythonEnvironment", std::string("/missing")}}, {"Python environment not found: /missing"});
@@ -438,11 +445,11 @@ TEST(Python, InvalidSelection) // argument: environment of another version
     error({{"PythonVersion", std::string("default")}, {"PythonEnvironment", argument}}, {"already using Python"});
 }
 
-TEST(Python, RunningInterpreter)
+TEST(Python, RunningInterpreter) // argument: library of Python
 {
-    void* library = dlopen(("libpython" + version + ".so.1.0").c_str(), RTLD_NOW | RTLD_GLOBAL);
-    EXPECT_TRUE(library) << "cannot load libpython";
-    reinterpret_cast<void (*)(int)>(dlsym(library, "Py_InitializeEx"))(0);
+    void* library = DynamicLibrary::Open(argument, DynamicLibrary::GLOBAL);
+    ASSERT_TRUE(library) << "cannot load libpython: " << DynamicLibrary::GetError();
+    reinterpret_cast<void (*)(int)>(DynamicLibrary::FindSymbol(library, "Py_InitializeEx"))(0);
     const auto factories = LoadPlugin();
     ExpectError([&] { ExpectVersion(factories, "", {{"PythonVersion", std::string("3.99")}}); },
                {"runs inside a Python " + version});

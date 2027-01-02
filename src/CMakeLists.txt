@@ -6,12 +6,14 @@ add_library(BlockTypeSupportsBasicPythonSupport SHARED
             BlockFactoryPython.cpp
             Paths.cpp
             PythonEnvironment.cpp
+            PythonInstallation.cpp
             PythonRuntime.cpp
             SimulationBlockPython.cpp
             )
 
 # Calls the interpreter through the stable ABI of Python 3.11, so this single binary
-# works with any later version. It is deliberately not linked to libpython.
+# works with any later version. In Linux it is deliberately not linked to libpython. A DLL
+# needs all its symbols, so in Windows it is linked to python3.dll, that every version has.
 # Its name must not start with "libBlockTypeSupports", or the simulator would load it.
 add_library(PySysLinkPythonCore SHARED
             python_core/PythonCore.cpp
@@ -25,15 +27,6 @@ include(FetchContent)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-
-find_package(yaml-cpp REQUIRED)
-
-add_library(yaml-cpp-static STATIC IMPORTED)
-
-set_target_properties(yaml-cpp-static PROPERTIES
-    IMPORTED_LOCATION "/usr/lib64/libyaml-cpp.a"
-    INTERFACE_INCLUDE_DIRECTORIES "/usr/include"
-)
 
 find_package(Eigen3 REQUIRED NO_MODULE)
 
@@ -61,10 +54,18 @@ set_target_properties(PySysLinkPythonCore PROPERTIES
     CXX_VISIBILITY_PRESET hidden
 )
 
-target_link_options(PySysLinkPythonCore PRIVATE
-    -static-libstdc++
-    -static-libgcc
-)
+pysyslink_set_link_options(PySysLinkPythonCore)
+
+if(WIN32)
+    # The Python of python.org has it in its folder "libs". The one of MSYS2 needs another DLL.
+    find_library(PYSYSLINK_PYTHON_STABLE_LIBRARY NAMES python3.lib
+        HINTS ${Python3_LIBRARY_DIRS} ${Python3_INCLUDE_DIRS}/../libs NO_DEFAULT_PATH)
+    if(NOT PYSYSLINK_PYTHON_STABLE_LIBRARY)
+        message(FATAL_ERROR "python3.lib was not found next to the headers of Python (${Python3_INCLUDE_DIRS}). "
+            "Install Python from python.org, and choose it with -DPython3_ROOT_DIR=<folder>")
+    endif()
+    target_link_libraries(PySysLinkPythonCore PRIVATE ${PYSYSLINK_PYTHON_STABLE_LIBRARY})
+endif()
 
 # The plugin looks for the core library in its own folder.
 add_dependencies(BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore)
@@ -72,10 +73,11 @@ add_dependencies(BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore)
 target_link_libraries(BlockTypeSupportsBasicPythonSupport
     PRIVATE
         PySysLinkBase::PySysLinkBase
-        yaml-cpp-static
         Eigen3::Eigen
         ${CMAKE_DL_LIBS}
 )
+
+pysyslink_link_yaml_cpp(BlockTypeSupportsBasicPythonSupport)
 
 # The log messages
 pysyslink_link_logging(BlockTypeSupportsBasicPythonSupport)
@@ -94,7 +96,4 @@ target_include_directories(BlockTypeSupportsBasicPythonSupport
         $<INSTALL_INTERFACE:include>                   # Include path for the installed tree
 )
 
-target_link_options(BlockTypeSupportsBasicPythonSupport PRIVATE
-    -static-libstdc++
-    -static-libgcc
-)
+pysyslink_set_link_options(BlockTypeSupportsBasicPythonSupport)

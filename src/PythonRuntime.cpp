@@ -1,10 +1,10 @@
 #include "PythonRuntime.h"
 
-#include <dlfcn.h>
-
 #include <stdexcept>
 
 #include "Paths.h"
+#include "PythonInstallation.h"
+#include <PySysLinkBase/DynamicLibrary.h>
 #include <PySysLinkBase/Logging.h>
 
 #ifndef PYSYSLINK_PYTHON_CORE_FILENAME
@@ -13,6 +13,8 @@
 
 namespace BlockTypeSupports::BasicPythonSupport
 {
+    namespace DynamicLibrary = PySysLinkBase::DynamicLibrary;
+
     namespace
     {
         constexpr int NewestMinorToSearch = 40;
@@ -33,97 +35,125 @@ namespace BlockTypeSupports::BasicPythonSupport
             PSL_LOG_DEBUG("plugin/python", "{}", message);
         }
 
-        std::string LastDynamicLoaderError()
+        struct RunningInterpreter
         {
-            const char* error = dlerror();
-            return error ? error : "unknown dynamic loader error";
-        }
+            PythonVersion version;
+            std::string libraryPath;
+        };
 
-        std::string LibraryName(const PythonVersion& version)
+        std::optional<RunningInterpreter> FindRunningInterpreter()
         {
-            return "libpython" + version.ToString() + ".so.1.0";
-        }
-
-        std::optional<PythonVersion> FindRunningInterpreter()
-        {
-            const auto isInitialized = reinterpret_cast<int (*)()>(dlsym(RTLD_DEFAULT, "Py_IsInitialized"));
-            const auto getVersion = reinterpret_cast<const char* (*)()>(dlsym(RTLD_DEFAULT, "Py_GetVersion"));
-            if (!isInitialized || !getVersion || !isInitialized())
+            void* isInitialized = DynamicLibrary::FindLoadedSymbol("Py_IsInitialized");
+            void* getVersion = DynamicLibrary::FindLoadedSymbol("Py_GetVersion");
+            if (!isInitialized || !getVersion || !reinterpret_cast<int (*)()>(isInitialized)())
             {
                 return std::nullopt;
             }
-            const std::string text = getVersion(); // "3.14.1 (main, ...) [GCC ...]"
-            return PythonVersion::Parse(text.substr(0, text.find(' ')));
+            // "3.14.1 (main, ...) [GCC ...]"
+            const std::string text = reinterpret_cast<const char* (*)()>(getVersion)();
+            const auto version = PythonVersion::Parse(text.substr(0, text.find(' ')));
+            if (!version)
+            {
+                return std::nullopt;
+            }
+            return RunningInterpreter{*version, DynamicLibrary::GetPathOf(isInitialized)};
         }
 
-        // The symbols must be global: neither the core library nor most Python
+        // The symbols must be global: in Linux, neither the core library nor most Python
         // extension modules are linked to libpython.
         bool TryLoadLibrary(const std::string& name)
         {
-            return dlopen(name.c_str(), RTLD_NOW | RTLD_GLOBAL) != nullptr;
+            return DynamicLibrary::Open(name, DynamicLibrary::GLOBAL) != nullptr;
         }
 
-        PythonVersion LoadNewestInstalled()
+        // Returns the prefix that the interpreter has to use, or an empty string if it
+        // comes from the system library paths. Nothing if the version is not installed.
+        std::optional<std::string> TryLoadInstalled(const PythonVersion& version, std::string& error)
         {
+            for (const auto& library : PythonInstallation::FindLibraries(version))
+            {
+                if (TryLoadLibrary(library.path))
+                {
+                    return library.prefix;
+                }
+                error = ". Loader error: " + DynamicLibrary::GetError();
+            }
+            return std::nullopt;
+        }
+
+        // Changes the version to the one that was found, and returns its prefix as above.
+        std::string LoadNewestInstalled(PythonVersion& version)
+        {
+            std::string error;
             for (int minor = NewestMinorToSearch; minor >= PythonRuntime::MinimumVersion.minor; --minor)
             {
-                const PythonVersion version{3, minor};
-                if (TryLoadLibrary(LibraryName(version)))
+                version = {3, minor};
+                if (const auto prefix = TryLoadInstalled(version, error))
                 {
-                    return version;
+                    return *prefix;
                 }
             }
             throw std::runtime_error(
-                "No Python installation found. Install Python " + PythonRuntime::MinimumVersion.ToString() +
-                " or newer, including its shared library (libpython3.X.so.1.0)");
+                "No Python installation found. Python " + PythonRuntime::MinimumVersion.ToString() +
+                " or newer is needed. " + PythonInstallation::Advice);
         }
 
-        // Returns the prefix the library was found in, or an empty string if it
-        // comes from the system library paths.
+        // Returns the prefix as above.
         std::string LoadVersion(const PythonVersion& version, const std::string& basePrefix)
         {
-            const std::string name = LibraryName(version);
             if (!basePrefix.empty())
             {
-                const std::string candidate = basePrefix + "/lib/" + name;
+                const std::string candidate = PythonInstallation::LibraryPath(basePrefix, version);
                 if (Paths::IsFile(candidate))
                 {
                     if (!TryLoadLibrary(candidate))
                     {
-                        throw std::runtime_error("Failed to load " + candidate + ": " + LastDynamicLoaderError());
+                        throw std::runtime_error("Failed to load " + candidate + ": " + DynamicLibrary::GetError());
                     }
                     return basePrefix;
                 }
             }
-            if (!TryLoadLibrary(name))
+            std::string error;
+            const auto prefix = TryLoadInstalled(version, error);
+            if (!prefix)
             {
                 throw std::runtime_error(
-                    "Python " + version.ToString() + " is not available. Install it with its shared library (" +
-                    name + "), or select another version. Loader error: " + LastDynamicLoaderError());
+                    "Python " + version.ToString() + " is not available (" + PythonInstallation::LibraryName(version) +
+                    "). " + PythonInstallation::Advice + ", or select another version" + error);
             }
-            return "";
+            return *prefix;
+        }
+
+        // The prefix is the one of the loaded interpreter.
+        void LoadStableLibrary(const std::string& prefix)
+        {
+            const std::string path = PythonInstallation::StableLibraryPath(prefix);
+            if (!path.empty() && !TryLoadLibrary(path))
+            {
+                throw std::runtime_error("Failed to load " + path + ": " + DynamicLibrary::GetError());
+            }
         }
 
         IPythonCore* LoadCore(const PythonRuntimeOptions& options)
         {
-            Dl_info info;
-            if (!dladdr(reinterpret_cast<void*>(&LoadCore), &info) || !info.dli_fname)
+            const std::string pluginPath = DynamicLibrary::GetPathOf(reinterpret_cast<const void*>(&LoadCore));
+            if (pluginPath.empty())
             {
                 throw std::runtime_error("Cannot locate the folder of the Python plugin");
             }
             const std::string path =
-                Paths::Parent(Paths::Absolute(info.dli_fname)) + "/" + PYSYSLINK_PYTHON_CORE_FILENAME;
+                Paths::Join(Paths::Parent(Paths::Absolute(pluginPath)), PYSYSLINK_PYTHON_CORE_FILENAME);
 
-            void* handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+            void* handle = DynamicLibrary::Open(path);
             if (!handle)
             {
-                throw std::runtime_error("Failed to load the Python core library: " + LastDynamicLoaderError());
+                throw std::runtime_error("Failed to load the Python core library: " + DynamicLibrary::GetError());
             }
             const auto create =
-                reinterpret_cast<CreatePythonCoreFunction>(dlsym(handle, CreatePythonCoreFunctionName));
+                reinterpret_cast<CreatePythonCoreFunction>(DynamicLibrary::FindSymbol(handle, CreatePythonCoreFunctionName));
             if (!create)
             {
-                throw std::runtime_error("Invalid Python core library: " + LastDynamicLoaderError());
+                throw std::runtime_error("Invalid Python core library: " + DynamicLibrary::GetError());
             }
             return create(options);
         }
@@ -233,27 +263,30 @@ namespace BlockTypeSupports::BasicPythonSupport
         PythonVersion selectedVersion;
         if (const auto running = FindRunningInterpreter())
         {
-            if ((version && *version != *running) || environment)
+            if ((version && *version != running->version) || environment)
             {
                 throw std::runtime_error(
-                    "The simulation runs inside a Python " + running->ToString() +
+                    "The simulation runs inside a Python " + running->version.ToString() +
                     " process, so its Python blocks cannot select another version or an environment");
             }
-            if (*running < MinimumVersion)
+            if (running->version < MinimumVersion)
             {
-                ParseVersionSetting(running->ToString()); // throws
+                ParseVersionSetting(running->version.ToString()); // throws
             }
-            selectedVersion = *running;
+            selectedVersion = running->version;
+            LoadStableLibrary(Paths::Parent(running->libraryPath));
             runtimeOptions.useRunningInterpreter = true;
         }
         else if (version)
         {
             selectedVersion = *version;
             runtimeOptions.pythonHome = LoadVersion(*version, environment ? environment->basePrefix : "");
+            LoadStableLibrary(runtimeOptions.pythonHome);
         }
         else
         {
-            selectedVersion = LoadNewestInstalled();
+            runtimeOptions.pythonHome = LoadNewestInstalled(selectedVersion);
+            LoadStableLibrary(runtimeOptions.pythonHome);
         }
 
         if (environment)

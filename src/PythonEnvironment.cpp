@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "Paths.h"
+#include "PythonInstallation.h"
 
 namespace BlockTypeSupports::BasicPythonSupport
 {
@@ -59,7 +60,7 @@ namespace BlockTypeSupports::BasicPythonSupport
         std::map<std::string, std::string> ReadKeyValueFile(const std::string& path)
         {
             std::map<std::string, std::string> values;
-            std::ifstream file(path);
+            std::ifstream file = Paths::OpenFile(path);
             std::string line;
             while (std::getline(file, line))
             {
@@ -70,26 +71,6 @@ namespace BlockTypeSupports::BasicPythonSupport
                 }
             }
             return values;
-        }
-
-        // Version of a prefix without pyvenv.cfg, from its lib/pythonX.Y folder.
-        std::optional<PythonVersion> FindVersionInPrefix(const std::string& prefix)
-        {
-            std::optional<PythonVersion> found;
-            for (const auto& name : Paths::List(prefix + "/lib"))
-            {
-                if (name.rfind("python", 0) != 0 ||
-                    !Paths::IsDirectory(prefix + "/lib/" + name + "/site-packages"))
-                {
-                    continue;
-                }
-                const auto version = PythonVersion::Parse(name.substr(6));
-                if (version && (!found || *found < *version))
-                {
-                    found = version;
-                }
-            }
-            return found;
         }
     }
 
@@ -104,9 +85,10 @@ namespace BlockTypeSupports::BasicPythonSupport
         environment.path = Paths::Canonical(path);
 
         std::optional<PythonVersion> version;
-        if (Paths::IsFile(environment.path + "/pyvenv.cfg"))
+        const std::string settingsPath = Paths::Join(environment.path, "pyvenv.cfg");
+        if (Paths::IsFile(settingsPath))
         {
-            const auto settings = ReadKeyValueFile(environment.path + "/pyvenv.cfg");
+            const auto settings = ReadKeyValueFile(settingsPath);
             // "version" is written by venv, "version_info" by virtualenv and uv.
             for (const char* key : {"version", "version_info"})
             {
@@ -119,24 +101,24 @@ namespace BlockTypeSupports::BasicPythonSupport
             const auto home = settings.find("home");
             if (home != settings.end())
             {
-                environment.basePrefix = Paths::Parent(home->second);
+                environment.basePrefix = PythonInstallation::PrefixOfHome(home->second);
             }
             const auto system = settings.find("include-system-site-packages");
             environment.includesSystemPackages = system != settings.end() && system->second == "true";
         }
         else
         {
-            version = FindVersionInPrefix(environment.path);
+            version = PythonInstallation::FindVersion(environment.path);
             environment.basePrefix = environment.path;
         }
 
         if (!version)
         {
-            throw std::runtime_error("Not a Python environment (no pyvenv.cfg and no lib/pythonX.Y): " + path);
+            throw std::runtime_error("Not a Python environment (no pyvenv.cfg and no " +
+                PythonInstallation::SitePackages("", {3, 12}).substr(1) + "): " + path);
         }
         environment.version = *version;
-        environment.sitePackages =
-            environment.path + "/lib/python" + version->ToString() + "/site-packages";
+        environment.sitePackages = PythonInstallation::SitePackages(environment.path, *version);
         return environment;
     }
 }

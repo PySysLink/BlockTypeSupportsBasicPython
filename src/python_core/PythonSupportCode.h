@@ -23,12 +23,32 @@ class BlockError(Exception):
     """Error of the block configuration or outputs: reported without traceback."""
 
 
-def configure_output():
+def configure_interpreter():
     # stdout is a pipe when the toolkit runs the simulator. Without this, text
     # printed by the blocks would stay in the buffer and be lost at exit.
+    options = {"line_buffering": True}
+    if os.name == "nt":
+        # As the rest of the simulator, and not in the code page of the system.
+        options["encoding"] = "utf-8"
+        _use_windows_folders()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(line_buffering=True)
+            stream.reconfigure(**options)
+
+
+def _use_windows_folders():
+    # What python.exe has because of its folder, and the simulator has not: the DLLs
+    # that the extension modules need (NumPy uses vcruntime140_1.dll; conda has
+    # its own folders), and a program that runs Python, for subprocess and multiprocessing.
+    for folder in ("", r"Library\bin", r"Library\mingw-w64\bin", r"Library\usr\bin"):
+        folder = os.path.join(sys.base_prefix, folder)
+        if os.path.isdir(folder):
+            os.add_dll_directory(folder)
+    for prefix in (sys.base_prefix, sys.prefix):
+        for name in ("python.exe", r"Scripts\python.exe"):
+            program = os.path.join(prefix, name)
+            if os.path.isfile(program):
+                sys.executable = program
 
 
 def use_environment(path, site_packages, include_system_packages):

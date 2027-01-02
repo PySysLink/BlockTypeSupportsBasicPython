@@ -5,7 +5,10 @@ import venv
 
 root = pathlib.Path(sys.argv[1])
 venv.create(root, clear=True, with_pip=False)
-site_packages = root / "lib" / ("python%d.%d" % sys.version_info[:2]) / "site-packages"
+if sys.platform == "win32":
+    site_packages = root / "Lib" / "site-packages"
+else:
+    site_packages = root / "lib" / ("python%d.%d" % sys.version_info[:2]) / "site-packages"
 (site_packages / "environment_marker.py").write_text("VALUE = 40\n")
 extra = root / "extra"
 extra.mkdir()

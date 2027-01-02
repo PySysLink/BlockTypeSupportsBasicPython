@@ -57,12 +57,13 @@ install(TARGETS BlockTypeSupportsBasicPythonSupport
     EXPORT BlockTypeSupportsBasicPythonSupportTargets # Associate this target with the export
     ARCHIVE DESTINATION ${PLUGIN_INSTALL_DIR}
     LIBRARY DESTINATION ${PLUGIN_INSTALL_DIR}
-    RUNTIME DESTINATION bin
+    RUNTIME DESTINATION ${PLUGIN_INSTALL_DIR} # The DLL, in Windows
 )
 
 
 install(TARGETS PySysLinkPythonCore
     LIBRARY DESTINATION ${PLUGIN_INSTALL_DIR}
+    RUNTIME DESTINATION ${PLUGIN_INSTALL_DIR}
 )
 
 configure_file(
@@ -125,9 +126,11 @@ install(
 
 
 # Ensure the libraries are installed correctly
-install(TARGETS BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore
-        ARCHIVE DESTINATION lib
-        LIBRARY DESTINATION lib)
+if(NOT WIN32)
+    install(TARGETS BlockTypeSupportsBasicPythonSupport PySysLinkPythonCore
+            ARCHIVE DESTINATION lib
+            LIBRARY DESTINATION lib)
+endif()
 
 
 if(UNIX AND NOT APPLE) # Linux-specific

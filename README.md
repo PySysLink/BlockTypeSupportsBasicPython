@@ -14,7 +14,10 @@ This page is for the developers of this repository.
 - `libPySysLinkPythonCore` calls the interpreter. It is compiled against the
   [stable ABI](https://docs.python.org/3/c-api/stable.html) of Python 3.11
   (`Py_LIMITED_API`), so the same binary works with later versions. It is not linked to
-  `libpython`: its symbols come from the library that the plugin loaded.
+  `libpython`: its symbols come from the library that the plugin loaded. A DLL needs all its symbols, so in
+  Windows it is linked to `python3.dll`, that every version has.
+
+In Windows, the installed versions are searched in the registry, where the installer of python.org writes them, and in the `PATH`.
 
 `toolkit_python_plugin` has the high level blocks, `PythonBlockEmbedded` and `PythonFileBlock`.
 The low level block is `BasicPython`. Its properties are the same as theirs, with `PythonFilePath`
@@ -24,7 +27,7 @@ All the Python blocks of a simulation share one interpreter. If a block selects 
 
 ## Building and testing
 
-Building needs the headers of one Python version, 3.11 or newer.
+Building needs the headers of one Python version, 3.11 or newer. In Windows, it has to be the one of python.org, and not the one of MSYS2.
 
 ```bash
 cmake -S . -B build

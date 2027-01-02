@@ -1,6 +1,11 @@
 #include "PythonObject.h"
 
 #include <cstdlib>
+#include <optional>
+
+#ifdef _WIN32
+#include <filesystem>
+#endif
 
 #include "../PythonCoreApi.h"
 #include "PythonSupportCode.h"
@@ -29,6 +34,23 @@ namespace BlockTypeSupports::BasicPythonSupport
             supportModule = module.Release();
         }
 
+#ifdef _WIN32
+        // Python reads the variables in wide characters
+        using EnvironmentText = std::wstring;
+
+        const wchar_t* GetPythonHome() { return _wgetenv(L"PYTHONHOME"); }
+        void SetPythonHome(const std::wstring& home) { _wputenv_s(L"PYTHONHOME", home.c_str()); }
+        void UnsetPythonHome() { _wputenv_s(L"PYTHONHOME", L""); }
+        std::wstring ToEnvironmentText(const std::string& path) { return std::filesystem::u8path(path).wstring(); }
+#else
+        using EnvironmentText = std::string;
+
+        const char* GetPythonHome() { return std::getenv("PYTHONHOME"); }
+        void SetPythonHome(const std::string& home) { setenv("PYTHONHOME", home.c_str(), 1); }
+        void UnsetPythonHome() { unsetenv("PYTHONHOME"); }
+        std::string ToEnvironmentText(const std::string& path) { return path; }
+#endif
+
         class PythonHomeOverride
         {
         public:
@@ -36,22 +58,22 @@ namespace BlockTypeSupports::BasicPythonSupport
             {
                 if (active)
                 {
-                    const char* value = std::getenv("PYTHONHOME");
-                    previous = value ? std::optional<std::string>(value) : std::nullopt;
-                    setenv("PYTHONHOME", home.c_str(), 1);
+                    const auto* value = GetPythonHome();
+                    previous = value ? std::optional<EnvironmentText>(value) : std::nullopt;
+                    SetPythonHome(ToEnvironmentText(home));
                 }
             }
             ~PythonHomeOverride()
             {
                 if (active && previous)
-                    setenv("PYTHONHOME", previous->c_str(), 1);
+                    SetPythonHome(*previous);
                 else if (active)
-                    unsetenv("PYTHONHOME");
+                    UnsetPythonHome();
             }
 
         private:
             bool active;
-            std::optional<std::string> previous;
+            std::optional<EnvironmentText> previous;
         };
 
         class PythonBlock : public IPythonBlock
@@ -251,7 +273,7 @@ namespace BlockTypeSupports::BasicPythonSupport
                     ~GilRelease() { PyEval_SaveThread(); }
                 } release;
                 Configure(options);
-                CheckNew(PyObject_CallFunctionObjArgs(SupportFunction("configure_output").Get(), nullptr));
+                CheckNew(PyObject_CallFunctionObjArgs(SupportFunction("configure_interpreter").Get(), nullptr));
             }
 
             std::unique_ptr<IPythonBlock> CreateBlock(const PythonBlockDefinition& definition) override
